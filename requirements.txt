@@ -1,0 +1,8 @@
+# ARGUS runtime dependencies (Python 3.10+)
+opencv-python>=4.10,<6
+mediapipe>=0.10.14
+onnxruntime>=1.20
+numpy>=1.26
+PySide6-Essentials>=6.6
+mss>=9.0                 # screen capture (video calls, streams)
+cryptography>=42         # Ed25519 signing for the audit ledger

@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "argus-face-intelligence"
+version = "2.0.0"
+description = "Real-time face intelligence: detection, 478-point mesh, accurate age, gender, emotion, pose, gaze, identity recognition, screen capture and a tamper-evident security layer — 100% local."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "ARGUS" }]
+keywords = ["computer-vision", "face-recognition", "age-estimation", "opencv", "mediapipe", "onnx"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "opencv-python>=4.10,<6",
+    "mediapipe>=0.10.14",
+    "onnxruntime>=1.20",
+    "numpy>=1.26",
+    "PySide6-Essentials>=6.6",
+    "mss>=9.0",
+    "cryptography>=42",
+]
+
+[project.scripts]
+argus = "argus.cli:main"
+
+[tool.setuptools]
+packages = ["argus"]

@@ -1,0 +1,25 @@
+# Model weights (fetch with scripts/download_models.py)
+models/*.onnx
+models/*.task
+models/*.part
+
+# Runtime data — faces you enroll, captures and the security ledger stay local
+data/
+
+# Build artefacts
+build/
+dist/
+*.spec.bak
+argus_demo.jpg
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# OS noise
+.DS_Store
+Thumbs.db
