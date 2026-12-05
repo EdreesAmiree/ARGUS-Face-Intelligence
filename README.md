@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="docs/app_window.png" alt="ARGUS live overlay: 478-point facial mesh, age, gender, emotion and gaze tracking on three subjects" width="100%">
-</p>
+
 
 <h1 align="center">◉ A R G U S</h1>
 <p align="center"><b>Real-Time Face Intelligence + Security Ops — 100% local, zero cloud.</b></p>
