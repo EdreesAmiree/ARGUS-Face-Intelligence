@@ -9,7 +9,7 @@ from typing import Optional
 import cv2
 import numpy as np
 
-from . import models
+from . import diagnostics, models
 from .quiet import native_quiet, silence_opencv
 
 silence_opencv()
@@ -94,7 +94,13 @@ class Mesh:
 
 
 class FaceMesher:
-    """MediaPipe FaceLandmarker: 478-point mesh, head pose and blendshapes."""
+    """MediaPipe FaceLandmarker: 478-point mesh, head pose and blendshapes.
+
+    Imports target the *specific* task modules, never the ``vision``
+    package: its ``__init__`` pulls in ``drawing_styles``, which imports
+    matplotlib — an excluded dependency in the packaged build, where it
+    made every mesh pass fail with ModuleNotFoundError.
+    """
 
     def __init__(self, max_faces: int):
         self._max_faces = max_faces
@@ -102,20 +108,33 @@ class FaceMesher:
 
     def _lazy(self):
         if self._landmarker is None:
-            from mediapipe.tasks.python import BaseOptions
-            from mediapipe.tasks.python import vision
+            import mediapipe as mp
+            from mediapipe.tasks.python.core.base_options import BaseOptions
+            from mediapipe.tasks.python.vision import face_landmarker
+            from mediapipe.tasks.python.vision.core.vision_task_running_mode import (
+                VisionTaskRunningMode)
 
-            options = vision.FaceLandmarkerOptions(
-                base_options=BaseOptions(model_asset_path=str(models.model_path("mesher"))),
-                running_mode=vision.RunningMode.IMAGE,   # stateless per-crop pass
+            model_file = models.model_path("mesher")
+            if not model_file.is_file():
+                raise FileNotFoundError(
+                    f"mesh model missing: {model_file} "
+                    f"(frozen={getattr(__import__('sys'), 'frozen', False)})")
+
+            options = face_landmarker.FaceLandmarkerOptions(
+                base_options=BaseOptions(model_asset_path=str(model_file)),
+                running_mode=VisionTaskRunningMode.IMAGE,   # stateless per-crop pass
                 num_faces=1,
                 min_face_detection_confidence=0.3,
                 min_face_presence_confidence=0.3,
                 output_face_blendshapes=True,
                 output_facial_transformation_matrixes=True,
             )
+            mp_version = getattr(mp, "__version__", "?")
+            diagnostics.log_event("mesh", f"initializing FaceLandmarker "
+                                          f"(mediapipe {mp_version}, model={model_file})")
             with native_quiet():
-                self._landmarker = vision.FaceLandmarker.create_from_options(options)
+                self._landmarker = face_landmarker.FaceLandmarker.create_from_options(options)
+            diagnostics.log_event("mesh", "FaceLandmarker ready")
         return self._landmarker
 
     def close(self) -> None:
@@ -139,7 +158,11 @@ class FaceMesher:
         import mediapipe as mp
         rgb = np.ascontiguousarray(crop[:, :, ::-1])
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-        result = self._lazy().detect(image)
+        try:
+            result = self._lazy().detect(image)
+        except Exception as error:      # surfaced by the engine, logged here
+            diagnostics.log_failure("mesh", error, "landmark inference failed")
+            raise
         return self._collect(result, source_size=(crop.shape[1], crop.shape[0]))
 
     @staticmethod

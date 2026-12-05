@@ -302,6 +302,8 @@ def _cmd_models(_args) -> int:
               f"{path.stat().st_size / 1e6:6.1f} MB  {state}")
     print("\nAll models verified." if ok else
           "\nRun scripts/download_models.* to repair missing or mismatched files.")
+    from . import diagnostics
+    print(f"Diagnostics log: {diagnostics.log_path()}")
     return 0 if ok else 1
 
 

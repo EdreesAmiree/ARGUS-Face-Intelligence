@@ -704,8 +704,36 @@ class HUDWindow(QMainWindow):
 
 
 def launch(cfg: Settings, source: Optional[FrameSource]) -> int:
-    """Create the Qt application and run the main loop."""
+    """Create the Qt application and run the main loop.
+
+    ARGUS_GUI_SHOT=<path>[:seconds] saves a frame of the live window after
+    warming up, then quits — a self-verification hook for packaged builds
+    where the mesh can otherwise only be confirmed by eye.
+    """
+    import os
+
     app = QApplication.instance() or QApplication([])
     window = HUDWindow(cfg, source)
     window.show()
+
+    shot = os.environ.get("ARGUS_GUI_SHOT")
+    if shot:
+        from PySide6.QtCore import QTimer
+
+        path, _, raw = shot.partition(":")
+        delay_ms = int(float(raw or 8.0) * 1000)
+
+        def _capture() -> None:
+            window.grab().save(path)
+            faces = window._result.faces if window._result else []
+            with_mesh = sum(1 for f in faces if f.landmarks is not None
+                            and getattr(f.landmarks, "shape", (0,))[0] >= 478)
+            from . import diagnostics
+            diagnostics.log_event(
+                "gui", f"capture saved → {path} | faces={len(faces)} "
+                       f"with_mesh={with_mesh} | mesh_mode={cfg.mesh_mode.value}")
+            app.quit()
+
+        QTimer.singleShot(delay_ms, _capture)
+
     return app.exec()

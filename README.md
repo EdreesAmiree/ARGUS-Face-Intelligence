@@ -162,14 +162,42 @@ python scripts/build_exe.py            # → dist/ARGUS/ (onedir, fast start)
 python scripts/build_exe.py --onefile  # → dist/ARGUS.exe (single file)
 ```
 
-The spec bundles models, assets and the Qt runtime; excludes torch/tensorflow/PyQt to keep
-the footprint lean. The repo also contains a **GitHub Actions workflow**
-(`.github/workflows/build.yml`) that builds Windows, Linux and macOS binaries on every
-`v*` tag and attaches them to the GitHub release automatically — push a tag and your
+The spec bundles models, assets, the icon and the Qt runtime, and excludes
+torch/tensorflow/PyQt to keep the footprint lean. The repo also contains a **GitHub Actions
+workflow** (`.github/workflows/build.yml`) that builds Windows, Linux and macOS binaries on
+every `v*` tag and attaches them to the GitHub release automatically — push a tag and your
 release assembles itself.
 
 > Build on the target OS: PyInstaller does not cross-compile. The workflow handles all
 > three platforms for you.
+
+### MediaPipe packaging (two things that break silently)
+
+MediaPipe needs special care in frozen builds. Both issues below previously produced an
+app that *launched fine but drew no face mesh* — the failures were swallowed per-frame:
+
+1. **The native core is a data-loaded library, not an extension module.**
+   `mediapipe/tasks/c/libmediapipe.{dll,so,dylib}` is opened via
+   `importlib.resources` + `ctypes.CDLL`. Neither PyInstaller nor
+   `pyinstaller-hooks-contrib` has a hook for it, and `collect_data_files` skips shared
+   libraries. It must be collected with `collect_dynamic_libs("mediapipe")` into
+   `binaries` (see `argus.spec`).
+2. **matplotlib is a hard dependency of MediaPipe — do not exclude it.**
+   `mediapipe/__init__` → `tasks.python` → `vision/__init__` → `drawing_utils` does
+   `import matplotlib.pyplot` at module level. Excluding matplotlib makes *every*
+   mediapipe import raise `ModuleNotFoundError`. It ships in the bundle; only its unused
+   Qt backends and test suites are trimmed.
+
+`argus.spec` handles both, and `tests/test_core.py` guards against regressions. If a
+packaged build ever misbehaves, read **`argus_diagnostics.log`** next to the executable —
+it records the Python version, frozen state, resolved model paths, landmarker
+initialisation and full tracebacks for any mesh failure. Verify a build headlessly with:
+
+```bash
+# every face must report 478-point mesh data
+python main.py demo --json build_check.json
+ARGUS_GUI_SHOT=shot.png:8 ./dist/ARGUS/ARGUS run --source demo   # live GUI capture
+```
 
 ---
 

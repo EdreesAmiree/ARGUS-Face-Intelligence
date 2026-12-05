@@ -245,6 +245,46 @@ def test_threat_monitor_crowd_alert():
     assert "CROWD_SURGE" in kinds
 
 
+# ── packaging regression guards ──────────────────────────────────────────
+def test_mesher_does_not_import_vision_package():
+    """Importing the `vision` package pulls in matplotlib via drawing_utils.
+
+    FaceMesher must import concrete task submodules so that a frozen build
+    without matplotlib in the import path can still create a landmarker.
+    """
+    import inspect
+    from argus import inferencers
+    source = inspect.getsource(inferencers.FaceMesher)
+    assert "from mediapipe.tasks.python import vision" not in source
+    assert "face_landmarker" in source
+
+
+def test_spec_bundles_mediapipe_native_lib():
+    """The ctypes-loaded core must be collected as a binary, and matplotlib
+    must NOT be excluded (mediapipe imports it unconditionally)."""
+    import ast
+    from pathlib import Path
+
+    spec_path = Path(__file__).resolve().parent.parent / "argus.spec"
+    spec = spec_path.read_text()
+    assert 'binaries = collect_dynamic_libs("mediapipe")' in spec
+
+    # Parse the excludes list properly (comments carry apostrophes).
+    stripped = "\n".join(line for line in spec.splitlines()
+                         if not line.strip().startswith("#"))
+    tree = ast.parse(stripped)
+    excludes: list[str] = []
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and getattr(node.targets[0], "id", "") == "excludes"):
+            excludes = [e.value for e in node.value.elts]
+    assert excludes, "could not locate the excludes list in argus.spec"
+    assert "matplotlib" not in excludes, (
+        "matplotlib must be bundled: mediapipe imports it unconditionally")
+    assert all(e.startswith("matplotlib.") or "matplotlib" not in e
+               for e in excludes)
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

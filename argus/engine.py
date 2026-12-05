@@ -25,6 +25,7 @@ from typing import Optional
 import cv2
 import numpy as np
 
+from . import diagnostics
 from .config import Settings
 from .drawing import FaceDrawData, draw_scene, hud, snapshot
 from .geometry import (HeadPose, analyze_gaze, face_quality, fit_head_pose)
@@ -69,6 +70,12 @@ class ArgusEngine:
         self._interval_boost = 1     # 1 = full cadence; rises when frames get heavy
         self._pending_crops: dict[int, np.ndarray] = {}
         self._last_result: Optional[FrameResult] = None
+
+        diagnostics.log_environment({
+            "models dir": str(__import__("argus.models", fromlist=["MODELS_DIR"]).MODELS_DIR),
+            "data dir": str(__import__("argus.config", fromlist=["DATA_DIR"]).DATA_DIR),
+            "mesh mode": cfg.mesh_mode.value,
+        })
 
         # security layer
         self.ledger = SecurityLedger()
@@ -359,11 +366,20 @@ class ArgusEngine:
             scale_back = 1.0 / factor
             try:
                 meshes = self.mesher.detect_crop(crop)
-            except Exception:
+            except Exception as error:
                 track.landmarks_px = None
+                first = diagnostics.log_failure(
+                    "mesh", error,
+                    f"face mesh pass failed (crop {crop.shape[1]}x{crop.shape[0]}, "
+                    f"frozen={getattr(__import__('sys'), 'frozen', False)})")
+                if first:
+                    self.toast("Mesh module failed — see argus_diagnostics.log")
                 continue
             if not meshes:
                 track.landmarks_px = None
+                diagnostics.log_event(
+                    "mesh", f"no landmarks returned for crop "
+                            f"{crop.shape[1]}x{crop.shape[0]}")
                 continue
             mesh = max(meshes, key=lambda m: m.bbox[2] * m.bbox[3])
             pts = mesh.landmarks[:, :2].astype(np.float32) * scale_back
