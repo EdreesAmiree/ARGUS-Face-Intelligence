@@ -44,9 +44,6 @@ python main.py
 
 ---
 
-## What you see
-
-<p align="center"><img src="docs/app_window.png" width="92%" alt="The ARGUS window"></p>
 
 | Element | Meaning |
 |---|---|
